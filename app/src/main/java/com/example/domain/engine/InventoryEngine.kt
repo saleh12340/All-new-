@@ -55,7 +55,8 @@ class InventoryEngine(private val dao: InventoryDao) {
                 qtyDeltaScaled = baseQtyIn,
                 unitCostScaled = unitPurchaseCostBase,
                 balanceAfterScaled = newStock,
-                notes = "فاتورة مشتريات أصناف #$invoiceNumber"
+                notes = "فاتورة مشتريات أصناف #$invoiceNumber",
+                previousAvgCostScaled = product.avgCostScaled
             )
         )
     }
@@ -121,23 +122,15 @@ class InventoryEngine(private val dao: InventoryDao) {
                 throw InsufficientStockException(product.name, product.stockQtyScaled, -reverseDelta)
             }
 
-            val currentValue = FixedPoint.multiply(product.stockQtyScaled, product.avgCostScaled)
-            val movementQty = if (mv.qtyDeltaScaled < 0L) {
-                Math.negateExact(mv.qtyDeltaScaled)
-            } else {
-                mv.qtyDeltaScaled
-            }
-            val movementValue = FixedPoint.multiply(movementQty, mv.unitCostScaled)
-            val restoredValue = when (mv.movementType) {
-                StockMovementType.PURCHASE_IN -> Math.subtractExact(currentValue, movementValue)
-                StockMovementType.SALE_OUT -> Math.addExact(currentValue, movementValue)
-                else -> currentValue
-            }
-            require(restoredValue >= 0L) { "تعذر استعادة قيمة تكلفة المخزون للصنف: ${product.name}" }
-            val restoredAvgCost = if (newStock > 0L) {
-                FixedPoint.divide(restoredValue, newStock)
-            } else {
-                0L
+            // A purchase reversal must restore the exact average cost that existed
+            // immediately before that purchase. Reconstructing it from rounded
+            // per-unit cost introduces small but cumulative accounting errors.
+            val restoredAvgCost = when (mv.movementType) {
+                StockMovementType.PURCHASE_IN -> requireNotNull(mv.previousAvgCostScaled) {
+                    "لا يمكن عكس فاتورة شراء قديمة للصنف (${product.name}) لأن سجلها لا يحتوي على متوسط التكلفة السابق. أعد مطابقة تكلفة المخزون قبل تعديلها أو حذفها"
+                }
+                StockMovementType.SALE_OUT -> product.avgCostScaled
+                else -> product.avgCostScaled
             }
 
             dao.updateProductStockAndCost(product.id, newStock, restoredAvgCost)
