@@ -353,4 +353,19 @@ class AlAzziFunctionalTests {
         assertEquals(FixedPoint.fromLong(2_500), inv.totalScaled)
         assertEquals("104.1667", FixedPoint.formatPlain(items.first().unitPriceScaled, 4))
     }
+
+    @Test(expected = ArithmeticException::class)
+    fun fixedPoint_fromLongRejectsOverflow() {
+        FixedPoint.fromLong(Long.MAX_VALUE)
+    }
+
+    @Test(expected = ArithmeticException::class)
+    fun fixedPoint_multiplyRejectsOverflow() {
+        FixedPoint.multiply(Long.MAX_VALUE, FixedPoint.fromLong(2))
+    }
+
+    @Test(expected = ArithmeticException::class)
+    fun fixedPoint_fromStringRejectsOverflow() {
+        FixedPoint.fromString("999999999999999999999999999999999")
+    }
 }
