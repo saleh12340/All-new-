@@ -34,7 +34,7 @@ import com.example.data.db.entities.*
         AuditLogEntity::class,
         BackupHistoryEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -57,6 +57,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Nullable for existing movements: their historical pre-purchase
+                // average cannot be reconstructed reliably from rounded unit costs.
+                db.execSQL("ALTER TABLE stock_movements ADD COLUMN previousAvgCostScaled INTEGER DEFAULT NULL")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -66,7 +74,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     DB_NAME
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
 
         fun resetInstance() {
