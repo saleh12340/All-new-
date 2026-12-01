@@ -117,6 +117,8 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
+                    var canNavigateBack by remember { mutableStateOf(false) }
+
                     BackHandler(enabled = true) {
                         val wv = webViewRef
                         if (wv == null) finish()
