@@ -276,7 +276,7 @@ window.InvoiceEditor = (function () {
           const suggestion = findSuggestion(inp.value, this.transactionType);
           if (!suggestion) return;
           row.description = suggestion.description;
-          if (!row.qty) row.qty = '1';
+          if (!row.qty) row.qty = String(suggestion.lastQty || 1);
           if (!row.lineTotal && suggestion.unitPrice > 0) {
             row.lineTotal = String(Number((suggestion.unitPrice * numVal(row.qty)).toFixed(4)));
             row.calcMode = 'FROM_TOTAL';
