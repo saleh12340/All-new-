@@ -30,9 +30,7 @@
     refresh() { this.go(currentPage); },
     handleQuickAction(qa) {
       const root = document.getElementById('appRoot');
-      if (qa === 'inv_item_sale') ViewsCore.openInvoiceEditor(root, 'ITEM_BASED', 'SALE', null);
-      else if (qa === 'inv_item_purchase') ViewsCore.openInvoiceEditor(root, 'ITEM_BASED', 'PURCHASE', null);
-      else if (qa === 'inv_free_sale') ViewsCore.openInvoiceEditor(root, 'FREE', 'SALE', null);
+      if (qa === 'inv_free_sale') ViewsCore.openInvoiceEditor(root, 'FREE', 'SALE', null);
       else if (qa === 'inv_free_purchase') ViewsCore.openInvoiceEditor(root, 'FREE', 'PURCHASE', null);
       else if (qa === 'add_customer') openPartyModal('CUSTOMER', null, () => this.refresh());
       else if (qa === 'add_supplier') openPartyModal('SUPPLIER', null, () => this.refresh());
@@ -42,6 +40,34 @@
     }
   };
   window.AppRouter = AppRouter;
+
+  window.handleAppBack = function () {
+    const backdrop = document.getElementById('modalBackdrop');
+    if (backdrop && backdrop.classList.contains('open')) { closeModal(); return true; }
+    if (typeof window.__invoiceEditorBack === 'function') return window.__invoiceEditorBack() === true;
+    const hasDraft = (() => {
+      try { return Object.keys(localStorage).some(k => k.indexOf('alazzi.free-invoice.draft.v2.') === 0); }
+      catch (_) { return false; }
+    })();
+    document.getElementById('modalSheet').innerHTML = `
+      <div class="modal-head"><strong>تأكيد الخروج</strong><span style="font-size:24px">↩</span></div>
+      <div style="padding:10px 4px 16px;text-align:center">
+        <div style="font-size:16px;font-weight:800;margin-bottom:6px">هل تريد الخروج من التطبيق؟</div>
+        <div style="color:var(--muted);font-size:13px">${hasDraft ? 'توجد مسودة فاتورة محفوظة تلقائياً، ويمكنك استعادتها عند العودة.' : 'سيتم إغلاق التطبيق بأمان.'}</div>
+      </div>
+      <div class="form-row">
+        <button class="btn btn-primary" style="flex:1" id="btnStayApp">متابعة العمل</button>
+        <button class="btn btn-danger" style="flex:1" id="btnConfirmExit">خروج</button>
+      </div>`;
+    openModal();
+    document.getElementById('btnStayApp').onclick = closeModal;
+    document.getElementById('btnConfirmExit').onclick = () => {
+      closeModal();
+      if (window.AndroidAppExit && typeof window.AndroidAppExit.exit === 'function') window.AndroidAppExit.exit();
+      else window.close();
+    };
+    return true;
+  };
 
   async function renderAccounts(root, searchQuery = '') {
     const res = await NativeAPI.call('listParties', { partyType: accountTab, query: searchQuery });
