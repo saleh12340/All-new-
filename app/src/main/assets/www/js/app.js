@@ -515,7 +515,6 @@
     document.querySelectorAll('#bottomNav .nav-btn').forEach(btn => {
       btn.onclick = () => AppRouter.go(btn.dataset.page);
     });
-    document.getElementById('btnQuickNotes').onclick = () => AppRouter.go('notes');
     const drop = document.getElementById('overflowDropdown');
     document.getElementById('btnOverflowMenu').onclick = (e) => {
       e.stopPropagation();
@@ -528,6 +527,6 @@
     document.getElementById('modalBackdrop').onclick = (e) => {
       if (e.target.id === 'modalBackdrop') closeModal();
     };
-    AppRouter.go('dashboard');
+    AppRouter.go('invoices');
   });
 })();
