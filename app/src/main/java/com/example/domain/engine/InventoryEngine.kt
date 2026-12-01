@@ -12,6 +12,10 @@ class InsufficientStockException(
     "الكمية غير كافية للصنف ($productName). المتوفر: ${FixedPoint.formatDisplay(availableScaled)}، المطلوب: ${FixedPoint.formatDisplay(requestedScaled)}"
 )
 
+class InventoryHistoryConflictException(productName: String) : IllegalStateException(
+    "لا يمكن تعديل أو حذف فاتورة الشراء للصنف ($productName) لوجود حركات مخزنية لاحقة. اعكس الحركات اللاحقة أولاً حتى لا تتغير تكلفة المخزون بأثر غير صحيح"
+)
+
 class InventoryEngine(private val dao: InventoryDao) {
 
     /** ONLY called by ITEM_BASED Purchase Invoices */
@@ -90,23 +94,53 @@ class InventoryEngine(private val dao: InventoryDao) {
         return product.avgCostScaled
     }
 
-    /** Reverses all stock movements linked to an ITEM_BASED invoice on edit or deletion */
+    /** Reverses active stock movements once, preserving weighted-average cost. */
     suspend fun reverseInvoiceStock(invoice: InvoiceEntity) {
         if (invoice.invoiceType != InvoiceType.ITEM_BASED) return
         val movements = dao.getMovementsForInvoice(invoice.id)
-        for (mv in movements) {
-            // Skip already-reversed rows or reversals
-            if (mv.movementType == StockMovementType.PURCHASE_REVERSAL ||
-                mv.movementType == StockMovementType.SALE_REVERSAL
-            ) continue
+            .filter {
+                !it.isReversed &&
+                    it.movementType != StockMovementType.PURCHASE_REVERSAL &&
+                    it.movementType != StockMovementType.SALE_REVERSAL
+            }
 
+        for (mv in movements) {
             val product = dao.getProductById(mv.productId) ?: continue
-            val reverseDelta = -mv.qtyDeltaScaled
-            val newStock = product.stockQtyScaled + reverseDelta
+
+            // Removing an old purchase after later stock movements would require
+            // replaying/revaluing those movements. Refuse rather than corrupt cost.
+            if (mv.movementType == StockMovementType.PURCHASE_IN &&
+                dao.countLaterMovements(mv.productId, invoice.id, mv.createdAt) > 0
+            ) {
+                throw InventoryHistoryConflictException(product.name)
+            }
+
+            val reverseDelta = Math.negateExact(mv.qtyDeltaScaled)
+            val newStock = Math.addExact(product.stockQtyScaled, reverseDelta)
             if (newStock < 0L) {
                 throw InsufficientStockException(product.name, product.stockQtyScaled, -reverseDelta)
             }
-            dao.updateProductStockAndCost(product.id, newStock, product.avgCostScaled)
+
+            val currentValue = FixedPoint.multiply(product.stockQtyScaled, product.avgCostScaled)
+            val movementQty = if (mv.qtyDeltaScaled < 0L) {
+                Math.negateExact(mv.qtyDeltaScaled)
+            } else {
+                mv.qtyDeltaScaled
+            }
+            val movementValue = FixedPoint.multiply(movementQty, mv.unitCostScaled)
+            val restoredValue = when (mv.movementType) {
+                StockMovementType.PURCHASE_IN -> Math.subtractExact(currentValue, movementValue)
+                StockMovementType.SALE_OUT -> Math.addExact(currentValue, movementValue)
+                else -> currentValue
+            }
+            require(restoredValue >= 0L) { "تعذر استعادة قيمة تكلفة المخزون للصنف: ${product.name}" }
+            val restoredAvgCost = if (newStock > 0L) {
+                FixedPoint.divide(restoredValue, newStock)
+            } else {
+                0L
+            }
+
+            dao.updateProductStockAndCost(product.id, newStock, restoredAvgCost)
             val revType = if (mv.movementType == StockMovementType.PURCHASE_IN) {
                 StockMovementType.PURCHASE_REVERSAL
             } else {
@@ -124,6 +158,7 @@ class InventoryEngine(private val dao: InventoryDao) {
                     notes = "عكس حركة فاتورة #${invoice.invoiceNumber}"
                 )
             )
+            dao.markMovementReversed(mv.id)
         }
     }
 
