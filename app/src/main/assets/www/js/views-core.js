@@ -269,18 +269,19 @@ window.ViewsCore = (function () {
     let rowMgr = null;
     let draftTimer = null;
     function scheduleDraftSave() {
+      if (!rowMgr || !document.getElementById('invParty')) return;
+      const draft = {
+        version: 2, requestId: reqId, transactionType, invoiceType: 'FREE',
+        invoiceDate: Date.now(), partyId: Number(document.getElementById('invParty').value) || null,
+        paymentType: payTypeEl.value, discount: toEnglishDigits(discEl.value || '0'),
+        paid: toEnglishDigits(paidEl.value || '0'), notes: document.getElementById('invNotes').value,
+        items: rowMgr.rows.map(r => ({ description: r.description, qty: r.qty, lineTotal: r.lineTotal, unitPrice: r.unitPrice })),
+        updatedAt: Date.now()
+      };
+      const serialized = JSON.stringify(draft);
       clearTimeout(draftTimer);
       draftTimer = setTimeout(() => {
-        if (!rowMgr) return;
-        const draft = {
-          version: 2, requestId: reqId, transactionType, invoiceType: 'FREE',
-          invoiceDate: Date.now(), partyId: Number(document.getElementById('invParty').value) || null,
-          paymentType: payTypeEl.value, discount: toEnglishDigits(discEl.value || '0'),
-          paid: toEnglishDigits(paidEl.value || '0'), notes: document.getElementById('invNotes').value,
-          items: rowMgr.getValidRows().map(r => ({ description: r.description, qty: r.qty, lineTotal: r.lineTotal, unitPrice: r.unitPrice })),
-          updatedAt: Date.now()
-        };
-        try { localStorage.setItem(draftKey, JSON.stringify(draft)); } catch (_) { showToast('تعذر حفظ المسودة تلقائياً؛ مساحة التخزين ممتلئة'); }
+        try { localStorage.setItem(draftKey, serialized); } catch (_) { showToast('تعذر حفظ المسودة تلقائياً؛ مساحة التخزين ممتلئة'); }
       }, 350);
     }
 
@@ -641,5 +642,5 @@ window.ViewsCore = (function () {
     openModal();
   }
 
-  return { renderDashboard, renderInvoicesHub, openInvoiceEditor, openInvoicePaperModal };
+  return { renderDashboard, renderInvoicesHub, openInvoiceEditor, openInvoicePaperModal, renderInventory };
 })();
