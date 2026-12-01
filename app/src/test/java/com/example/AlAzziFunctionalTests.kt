@@ -368,4 +368,179 @@ class AlAzziFunctionalTests {
     fun fixedPoint_fromStringRejectsOverflow() {
         FixedPoint.fromString("999999999999999999999999999999999")
     }
+
+    @Test
+    fun purchaseInvoiceDeletionRestoresPreviousWeightedAverageCost() = runTest {
+        db.ensureSeedDefaults()
+        val units = db.catalogDao().listUnits()
+        val pieceId = units.first { it.name == "حبة" }.id
+        val cartonId = units.first { it.name == "كرتون" }.id
+        val productId = db.catalogDao().insertProduct(
+            ProductEntity(
+                name = "مخزون افتتاحي",
+                baseUnitId = pieceId,
+                stockQtyScaled = FixedPoint.fromLong(10),
+                avgCostScaled = FixedPoint.fromLong(50)
+            )
+        )
+        val invoiceId = saveInvoice(
+            SaveInvoiceRequest(
+                clientRequestId = "purchase-cost-reversal",
+                invoiceType = InvoiceType.ITEM_BASED,
+                transactionType = TransactionType.PURCHASE,
+                paymentType = PaymentType.CASH,
+                items = listOf(
+                    InvoiceLineInput(
+                        productId = productId,
+                        unitId = cartonId,
+                        conversionFactorScaled = FixedPoint.fromLong(24),
+                        description = "مخزون افتتاحي",
+                        qtyScaled = FixedPoint.fromLong(2),
+                        lineTotalScaled = FixedPoint.fromLong(5_000)
+                    )
+                )
+            )
+        )
+
+        saveInvoice.deleteInvoice(invoiceId)
+
+        val product = db.catalogDao().getProductById(productId)!!
+        assertEquals(FixedPoint.fromLong(10), product.stockQtyScaled)
+        assertEquals(FixedPoint.fromLong(50), product.avgCostScaled)
+    }
+
+    @Test
+    fun repeatedPurchaseInvoiceEditsReverseOnlyTheActiveMovement() = runTest {
+        db.ensureSeedDefaults()
+        val units = db.catalogDao().listUnits()
+        val pieceId = units.first { it.name == "حبة" }.id
+        val cartonId = units.first { it.name == "كرتون" }.id
+        val productId = db.catalogDao().insertProduct(
+            ProductEntity(
+                name = "صنف قابل للتعديل",
+                baseUnitId = pieceId,
+                stockQtyScaled = FixedPoint.fromLong(10),
+                avgCostScaled = FixedPoint.fromLong(50)
+            )
+        )
+        val invoiceId = saveInvoice(
+            SaveInvoiceRequest(
+                clientRequestId = "purchase-edit-original",
+                invoiceType = InvoiceType.ITEM_BASED,
+                transactionType = TransactionType.PURCHASE,
+                paymentType = PaymentType.CASH,
+                items = listOf(
+                    InvoiceLineInput(
+                        productId = productId,
+                        unitId = cartonId,
+                        conversionFactorScaled = FixedPoint.fromLong(24),
+                        description = "صنف قابل للتعديل",
+                        qtyScaled = FixedPoint.fromLong(2),
+                        lineTotalScaled = FixedPoint.fromLong(5_000)
+                    )
+                )
+            )
+        )
+
+        saveInvoice(
+            SaveInvoiceRequest(
+                editInvoiceId = invoiceId,
+                clientRequestId = "purchase-edit-second",
+                invoiceType = InvoiceType.ITEM_BASED,
+                transactionType = TransactionType.PURCHASE,
+                paymentType = PaymentType.CASH,
+                items = listOf(
+                    InvoiceLineInput(
+                        productId = productId,
+                        unitId = cartonId,
+                        conversionFactorScaled = FixedPoint.fromLong(24),
+                        description = "صنف قابل للتعديل",
+                        qtyScaled = FixedPoint.fromLong(1),
+                        lineTotalScaled = FixedPoint.fromLong(2_500)
+                    )
+                )
+            )
+        )
+        saveInvoice(
+            SaveInvoiceRequest(
+                editInvoiceId = invoiceId,
+                clientRequestId = "purchase-edit-third",
+                invoiceType = InvoiceType.ITEM_BASED,
+                transactionType = TransactionType.PURCHASE,
+                paymentType = PaymentType.CASH,
+                items = listOf(
+                    InvoiceLineInput(
+                        productId = productId,
+                        unitId = cartonId,
+                        conversionFactorScaled = FixedPoint.fromLong(24),
+                        description = "صنف قابل للتعديل",
+                        qtyScaled = FixedPoint.fromLong(1),
+                        lineTotalScaled = FixedPoint.fromLong(3_000)
+                    )
+                )
+            )
+        )
+
+        val product = db.catalogDao().getProductById(productId)!!
+        assertEquals(FixedPoint.fromLong(34), product.stockQtyScaled)
+        assertEquals(FixedPoint.fromString("102.9412"), product.avgCostScaled)
+    }
+
+    @Test
+    fun purchaseInvoiceCannotBeReversedAfterLaterStockMovement() = runTest {
+        db.ensureSeedDefaults()
+        val units = db.catalogDao().listUnits()
+        val pieceId = units.first { it.name == "حبة" }.id
+        val cartonId = units.first { it.name == "كرتون" }.id
+        val productId = db.catalogDao().insertProduct(
+            ProductEntity(name = "صنف له حركة لاحقة", baseUnitId = pieceId)
+        )
+        val purchaseId = saveInvoice(
+            SaveInvoiceRequest(
+                clientRequestId = "purchase-before-sale",
+                invoiceType = InvoiceType.ITEM_BASED,
+                transactionType = TransactionType.PURCHASE,
+                paymentType = PaymentType.CASH,
+                items = listOf(
+                    InvoiceLineInput(
+                        productId = productId,
+                        unitId = cartonId,
+                        conversionFactorScaled = FixedPoint.fromLong(24),
+                        description = "صنف له حركة لاحقة",
+                        qtyScaled = FixedPoint.fromLong(2),
+                        lineTotalScaled = FixedPoint.fromLong(5_000)
+                    )
+                )
+            )
+        )
+        saveInvoice(
+            SaveInvoiceRequest(
+                clientRequestId = "sale-after-purchase",
+                invoiceType = InvoiceType.ITEM_BASED,
+                transactionType = TransactionType.SALE,
+                paymentType = PaymentType.CASH,
+                items = listOf(
+                    InvoiceLineInput(
+                        productId = productId,
+                        unitId = pieceId,
+                        conversionFactorScaled = FixedPoint.fromLong(1),
+                        description = "صنف له حركة لاحقة",
+                        qtyScaled = FixedPoint.fromLong(5),
+                        unitPriceScaled = FixedPoint.fromLong(150)
+                    )
+                )
+            )
+        )
+
+        try {
+            saveInvoice.deleteInvoice(purchaseId)
+            fail("Expected InventoryHistoryConflictException")
+        } catch (_: InventoryHistoryConflictException) {
+            // The invoice remains active and the stock/cost are unchanged.
+        }
+        val product = db.catalogDao().getProductById(productId)!!
+        assertEquals(FixedPoint.fromLong(43), product.stockQtyScaled)
+        assertFalse(db.invoiceDao().getById(purchaseId)!!.isDeleted)
+    }
+
 }
