@@ -249,6 +249,7 @@ window.ViewsCore = (function () {
 
     document.getElementById('btnBackInv').onclick = () => {
       scheduleDraftSave();
+      flushDraftSave();
       window.__invoiceEditorBack = null;
       renderInvoicesHub(root, { invType: 'FREE', txType: transactionType });
     };
@@ -268,6 +269,14 @@ window.ViewsCore = (function () {
 
     let rowMgr = null;
     let draftTimer = null;
+    let pendingDraftJson = null;
+    function flushDraftSave() {
+      clearTimeout(draftTimer);
+      if (!pendingDraftJson) return;
+      try { localStorage.setItem(draftKey, pendingDraftJson); }
+      catch (_) { showToast('تعذر حفظ المسودة تلقائياً؛ مساحة التخزين ممتلئة'); }
+      pendingDraftJson = null;
+    }
     function scheduleDraftSave() {
       if (!rowMgr || !document.getElementById('invParty')) return;
       const draft = {
@@ -278,12 +287,19 @@ window.ViewsCore = (function () {
         items: rowMgr.rows.map(r => ({ description: r.description, qty: r.qty, lineTotal: r.lineTotal, unitPrice: r.unitPrice })),
         updatedAt: Date.now()
       };
-      const serialized = JSON.stringify(draft);
+      pendingDraftJson = JSON.stringify(draft);
       clearTimeout(draftTimer);
-      draftTimer = setTimeout(() => {
-        try { localStorage.setItem(draftKey, serialized); } catch (_) { showToast('تعذر حفظ المسودة تلقائياً؛ مساحة التخزين ممتلئة'); }
-      }, 350);
+      draftTimer = setTimeout(flushDraftSave, 350);
     }
+    if (window.__invoiceDraftFlushHandler) {
+      window.removeEventListener('pagehide', window.__invoiceDraftFlushHandler);
+      document.removeEventListener('visibilitychange', window.__invoiceDraftFlushHandler);
+    }
+    window.__invoiceDraftFlushHandler = () => {
+      if (document.visibilityState === 'hidden' || !document.visibilityState) flushDraftSave();
+    };
+    window.addEventListener('pagehide', window.__invoiceDraftFlushHandler);
+    document.addEventListener('visibilitychange', window.__invoiceDraftFlushHandler);
 
     function refreshTotals(sub, validCount) {
       const disc = Number(toEnglishDigits(discEl.value)) || 0;
@@ -307,6 +323,7 @@ window.ViewsCore = (function () {
     scheduleDraftSave();
     window.__invoiceEditorBack = () => {
       scheduleDraftSave();
+      flushDraftSave();
       renderInvoicesHub(root, { invType: 'FREE', txType: transactionType });
       window.__invoiceEditorBack = null;
       return true;
@@ -363,6 +380,7 @@ window.ViewsCore = (function () {
           items: validRows
         });
         clearTimeout(draftTimer);
+        pendingDraftJson = null;
         localStorage.removeItem(draftKey);
         window.__invoiceEditorBack = null;
         showToast('تم حفظ الفاتورة بنجاح');
