@@ -326,7 +326,8 @@ data class StockMovementEntity(
     val unitCostScaled: Long,
     val balanceAfterScaled: Long,
     val notes: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val isReversed: Boolean = false
 )
 
 // 14. Expenses
