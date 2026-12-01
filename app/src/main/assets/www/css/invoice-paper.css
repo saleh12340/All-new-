@@ -1,0 +1,237 @@
+:root {
+  --ink: #16325c;
+  --ink-tint: #eef3fa;
+  --ink-num: #c41e22;
+  --paper-bg: #ffffff;
+}
+
+.paper-root {
+  direction: rtl;
+  font-family: 'AmiriLocal', Tahoma, sans-serif;
+  font-variant-numeric: lining-nums;
+  color: var(--ink);
+  background: var(--paper-bg);
+  box-sizing: border-box;
+  margin: 4px auto;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 0 3px 10px rgba(22, 50, 92, 0.12);
+  position: relative;
+}
+
+.paper-root::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid rgba(22, 50, 92, 0.35);
+  border-radius: 9px;
+  pointer-events: none;
+}
+
+.paper-root.a4  { width: 100%; max-width: 680px; padding: 12px 14px; font-size: 13px; }
+.paper-root.w80 { width: 302px; max-width: 100%; padding: 8px; font-size: 10.5px; }
+.paper-root.w58 { width: 219px; max-width: 100%; padding: 6px; font-size: 9px; }
+
+.paper-root.w80, .paper-root.w58 {
+  --ink: #000000;
+  --ink-tint: #eeeeee;
+  --ink-num: #000000;
+  box-shadow: none;
+}
+
+/* Top Commercial Header */
+.inv-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(22, 50, 92, 0.25);
+}
+.inv-brand-ar { text-align: right; flex: 1.2; line-height: 1.25; font-size: 0.92em; font-weight: bold; }
+.inv-badge {
+  width: 34px; height: 34px; border-radius: 50%;
+  background: var(--ink); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: bold; font-size: 0.88em; flex-shrink: 0;
+  font-family: sans-serif;
+  letter-spacing: 0.5px;
+}
+.w58 .inv-badge { width: 26px; height: 26px; font-size: 0.72em; }
+.inv-brand-en { text-align: left; flex: 1.2; font-size: 0.88em; line-height: 1.25; font-weight: bold; }
+
+/* Party + Type Row */
+.inv-row-party {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 4px;
+  flex-wrap: wrap;
+}
+.inv-party-field {
+  flex: 1.4;
+  min-width: 150px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: bold;
+  font-size: 0.92em;
+}
+.inv-dotted-val {
+  flex: 1;
+  border-bottom: 1.5px dotted var(--ink);
+  padding: 1px 4px;
+  min-height: 20px;
+  font-weight: normal;
+}
+.inv-title-pill {
+  background: var(--ink);
+  color: #fff;
+  border-radius: 12px;
+  padding: 2px 10px;
+  font-weight: bold;
+  font-size: 0.86em;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.inv-pay-checks {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86em;
+  font-weight: bold;
+}
+.inv-radio {
+  display: inline-flex; align-items: center; gap: 3px;
+}
+.inv-radio-dot {
+  width: 11px; height: 11px; border-radius: 50%;
+  border: 1.5px solid var(--ink); display: inline-flex;
+  align-items: center; justify-content: center;
+}
+.inv-radio-dot.checked::after {
+  content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ink);
+}
+
+/* Meta Bar: Date + Red Pill Invoice Number */
+.inv-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0 6px;
+  border-bottom: 1.5px dotted var(--ink);
+  margin-bottom: 6px;
+}
+.inv-date-inline {
+  display: flex; align-items: center; gap: 4px; font-weight: bold; font-size: 0.9em;
+}
+.inv-num-pill {
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  padding: 1px 12px;
+  font-weight: bold;
+  font-size: 1.08em;
+  color: var(--ink-num);
+  background: #fff;
+}
+
+/* Solid Navy Table Header (matching screenshot) */
+.inv-frame {
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.inv-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.inv-table thead th {
+  background: var(--ink);
+  color: #ffffff;
+  border-left: 1px solid rgba(255,255,255,0.35);
+  padding: 5px 3px;
+  font-weight: bold;
+  text-align: center;
+  font-size: 0.88em;
+}
+.inv-table thead th:last-child { border-left: none; }
+
+/* RTL column order: Total Amount | Qty | Description | Derived Unit Price */
+.col-total { width: 21%; }
+.col-qty   { width: 14%; }
+.col-desc  { width: 47%; }
+.col-price { width: 18%; }
+
+.inv-table tbody td {
+  border-left: 1px solid var(--ink);
+  border-bottom: 1px solid #cbd5e1;
+  padding: 4px 4px;
+  text-align: center;
+  vertical-align: middle;
+  word-wrap: break-word;
+}
+.inv-table tbody td:last-child { border-left: none; text-align: right; }
+.inv-table tbody tr:last-child td { border-bottom: none; }
+
+/* Totals Box matching screenshot: Grand Total (red) | Items Count + Discount/Paid/Remaining */
+.inv-totals-split {
+  border-top: 1.5px solid var(--ink);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #ffffff;
+}
+.inv-total-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 8px;
+  border-left: 1px solid var(--ink);
+  border-bottom: 1px solid #cbd5e1;
+  font-weight: bold;
+  font-size: 0.92em;
+}
+.inv-total-box:nth-child(even) { border-left: none; }
+.inv-total-box .red-val { color: var(--ink-num); font-size: 1.15em; }
+
+/* Dotted Footer + Terms + Signatures */
+.inv-terms {
+  border-top: 1.5px dotted var(--ink);
+  margin-top: 6px;
+  padding-top: 4px;
+  text-align: center;
+  font-size: 0.78em;
+  font-weight: bold;
+}
+.inv-signatures {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding: 0 4px;
+  font-size: 0.88em;
+  font-weight: bold;
+}
+
+/* Editor Bottom 4-Action Strip matching screenshot */
+.inv-editor-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+.inv-act-btn {
+  min-height: 42px;
+  border-radius: 8px;
+  border: 1.5px solid var(--ink);
+  font-weight: bold;
+  font-size: 12.5px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+}
+.inv-act-print { background: #16325c; color: #fff; }
+.inv-act-hist  { background: #e59a1a; color: #fff; border-color: #c27d0e; }
+.inv-act-save  { background: #15803d; color: #fff; border-color: #166534; }
+.inv-act-new   { background: #ffffff; color: #16325c; }

@@ -1,0 +1,6 @@
+{
+  "name": "بقالة العزي",
+  "description": "نظام محاسبة وإدارة مخزون وفواتير متكامل لبقالة العزي (776425052)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

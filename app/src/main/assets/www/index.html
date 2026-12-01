@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>بقالة العزي</title>
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/invoice-paper.css" />
+</head>
+<body dir="rtl">
+  <header class="app-header">
+    <div class="header-brand">
+      <div class="header-title" id="hdrBizName">بقالة العزي</div>
+      <div class="header-sub" id="hdrBizPhone">776425052</div>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" id="btnQuickNotes" title="الملاحظات" aria-label="الملاحظات">📝</button>
+      <button class="icon-btn" id="btnOverflowMenu" title="القائمة" aria-label="القائمة">⋮</button>
+      <div class="menu-dropdown" id="overflowDropdown">
+        <button class="menu-item" data-page="vouchers"><span>السندات المالية</span><span>🧾</span></button>
+        <button class="menu-item" data-page="finance"><span>المصروفات والإيرادات</span><span>💸</span></button>
+        <button class="menu-item" data-page="notes"><span>الملاحظات والمسودات</span><span>📝</span></button>
+        <button class="menu-item" data-page="settings"><span>الإعدادات والطابعة</span><span>⚙️</span></button>
+        <button class="menu-item" data-page="backup"><span>النسخ الاحتياطي والاستعادة</span><span>💾</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-content" id="appRoot">
+    <div class="panel">جاري التحميل...</div>
+  </main>
+
+  <nav class="bottom-nav" id="bottomNav">
+    <button class="nav-btn active" data-page="dashboard"><span class="nav-ico">🏠</span><span>الرئيسية</span></button>
+    <button class="nav-btn" data-page="invoices"><span class="nav-ico">🧾</span><span>الفواتير</span></button>
+    <button class="nav-btn" data-page="inventory"><span class="nav-ico">📦</span><span>المخزون</span></button>
+    <button class="nav-btn" data-page="accounts"><span class="nav-ico">👥</span><span>الحسابات</span></button>
+    <button class="nav-btn" data-page="reports"><span class="nav-ico">📊</span><span>التقارير</span></button>
+  </nav>
+
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal-sheet" id="modalSheet"></div>
+  </div>
+
+  <div class="toast" id="toastBox"></div>
+
+  <script src="js/bridge.js"></script>
+  <script src="js/invoice-rows.js"></script>
+  <script src="js/views-core.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
