@@ -253,3 +253,25 @@ input, select, textarea, button {
   font-size: 13px; z-index: 100; display: none; max-width: 90%; text-align: center;
 }
 .toast.show { display: block; }
+
+
+/* Free invoice focused mobile workspace */
+:root { --primary: #1e6feb; --primary-light: #eaf2ff; --bg: #f5f8fc; --border: #dce5f0; --radius: 10px; }
+.app-header { background: linear-gradient(115deg, #0f4c9c, #1e6feb); box-shadow: 0 3px 14px rgba(15,76,156,.22); }
+.main-content { padding-left: 7px; padding-right: 7px; padding-top: calc(var(--header-h) + 10px); }
+.panel { border-radius: 10px; box-shadow: 0 2px 9px rgba(20,48,88,.045); }
+.tabs { position: sticky; top: calc(var(--header-h) + 4px); z-index: 20; background: var(--bg); padding: 4px 0 7px; }
+.tab-btn { min-height: 43px; font-size: 13px; font-weight: 700; }
+.tab-btn.active.free-tab { background: #0f4c9c; border-color: #0f4c9c; }
+.input { min-height: 43px; border-color: #c8d5e5; border-radius: 8px; }
+.input:focus { outline: 2px solid rgba(30,111,235,.2); border-color: #1e6feb; }
+.inv-editor-bar { position: sticky; bottom: calc(var(--nav-h) + 4px); z-index: 25; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; padding: 8px; margin: 8px -2px; border: 1px solid #dbe5f1; border-radius: 12px; background: rgba(255,255,255,.97); box-shadow: 0 5px 18px rgba(17,39,70,.12); backdrop-filter: blur(8px); }
+.inv-act-btn { min-height: 44px; border-radius: 8px; font-size: 13px; font-weight: 800; }
+.inv-frame { border-radius: 8px; overflow: hidden; }
+.inv-table th { font-size: 12px; padding: 7px 3px; }
+.inv-table td { padding: 4px 3px; }
+.inv-totals-split { background: #f8fbff; }
+.inv-title-pill { border-radius: 7px; background: #eaf2ff; color: #0f4c9c; padding: 5px 9px; font-weight: 800; }
+.modal-sheet { border-radius: 16px 16px 0 0; box-shadow: 0 -8px 28px rgba(15,35,65,.18); }
+button:active { transform: translateY(1px); }
+@media (max-width: 390px) { .inv-editor-bar { grid-template-columns: repeat(2,minmax(0,1fr)); } .inv-row-party { gap: 5px; } .inv-title-pill { font-size: 11px; } }
