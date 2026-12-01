@@ -172,7 +172,7 @@ window.ViewsCore = (function () {
 
     root.innerHTML = `
       <div class="panel" style="padding:6px 8px;display:flex;justify-content:space-between;align-items:center;border-right:4px solid ${isItem ? 'var(--item-accent)' : 'var(--free-accent)'};">
-        <div>${catTag} <strong>${isSale ? 'مبيعات' : 'مشتريات'}</strong></div>
+        <div>${catTag} <strong>${isSale ? 'مبيعات' : 'مشتريات'}</strong> <span class="badge badge-cash">حفظ تلقائي مفعل</span></div>
         <div style="display:flex;gap:4px;">
           <button class="btn btn-sm btn-outline" id="btnBackInv">رجوع</button>
         </div>
