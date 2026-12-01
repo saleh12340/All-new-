@@ -295,9 +295,7 @@ window.ViewsCore = (function () {
       window.removeEventListener('pagehide', window.__invoiceDraftFlushHandler);
       document.removeEventListener('visibilitychange', window.__invoiceDraftFlushHandler);
     }
-    window.__invoiceDraftFlushHandler = () => {
-      if (document.visibilityState === 'hidden' || !document.visibilityState) flushDraftSave();
-    };
+    window.__invoiceDraftFlushHandler = () => flushDraftSave();
     window.addEventListener('pagehide', window.__invoiceDraftFlushHandler);
     document.addEventListener('visibilitychange', window.__invoiceDraftFlushHandler);
 
