@@ -1,5 +1,6 @@
 package com.example.data.db.entities
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -326,7 +327,9 @@ data class StockMovementEntity(
     val unitCostScaled: Long,
     val balanceAfterScaled: Long,
     val notes: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "0") val isReversed: Boolean = false,
+    @ColumnInfo(defaultValue = "NULL") val previousAvgCostScaled: Long? = null
 )
 
 // 14. Expenses

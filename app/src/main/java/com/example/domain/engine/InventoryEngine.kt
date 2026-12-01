@@ -12,6 +12,10 @@ class InsufficientStockException(
     "الكمية غير كافية للصنف ($productName). المتوفر: ${FixedPoint.formatDisplay(availableScaled)}، المطلوب: ${FixedPoint.formatDisplay(requestedScaled)}"
 )
 
+class InventoryHistoryConflictException(productName: String) : IllegalStateException(
+    "لا يمكن تعديل أو حذف فاتورة الشراء للصنف ($productName) لوجود حركات مخزنية لاحقة. اعكس الحركات اللاحقة أولاً حتى لا تتغير تكلفة المخزون بأثر غير صحيح"
+)
+
 class InventoryEngine(private val dao: InventoryDao) {
 
     /** ONLY called by ITEM_BASED Purchase Invoices */
@@ -51,7 +55,8 @@ class InventoryEngine(private val dao: InventoryDao) {
                 qtyDeltaScaled = baseQtyIn,
                 unitCostScaled = unitPurchaseCostBase,
                 balanceAfterScaled = newStock,
-                notes = "فاتورة مشتريات أصناف #$invoiceNumber"
+                notes = "فاتورة مشتريات أصناف #$invoiceNumber",
+                previousAvgCostScaled = product.avgCostScaled
             )
         )
     }
@@ -90,23 +95,45 @@ class InventoryEngine(private val dao: InventoryDao) {
         return product.avgCostScaled
     }
 
-    /** Reverses all stock movements linked to an ITEM_BASED invoice on edit or deletion */
+    /** Reverses active stock movements once, preserving weighted-average cost. */
     suspend fun reverseInvoiceStock(invoice: InvoiceEntity) {
         if (invoice.invoiceType != InvoiceType.ITEM_BASED) return
         val movements = dao.getMovementsForInvoice(invoice.id)
-        for (mv in movements) {
-            // Skip already-reversed rows or reversals
-            if (mv.movementType == StockMovementType.PURCHASE_REVERSAL ||
-                mv.movementType == StockMovementType.SALE_REVERSAL
-            ) continue
+            .filter {
+                !it.isReversed &&
+                    it.movementType != StockMovementType.PURCHASE_REVERSAL &&
+                    it.movementType != StockMovementType.SALE_REVERSAL
+            }
 
+        for (mv in movements) {
             val product = dao.getProductById(mv.productId) ?: continue
-            val reverseDelta = -mv.qtyDeltaScaled
-            val newStock = product.stockQtyScaled + reverseDelta
+
+            // Removing an old purchase after later stock movements would require
+            // replaying/revaluing those movements. Refuse rather than corrupt cost.
+            if (mv.movementType == StockMovementType.PURCHASE_IN &&
+                dao.countLaterMovements(mv.productId, invoice.id, mv.createdAt) > 0
+            ) {
+                throw InventoryHistoryConflictException(product.name)
+            }
+
+            val reverseDelta = Math.negateExact(mv.qtyDeltaScaled)
+            val newStock = Math.addExact(product.stockQtyScaled, reverseDelta)
             if (newStock < 0L) {
                 throw InsufficientStockException(product.name, product.stockQtyScaled, -reverseDelta)
             }
-            dao.updateProductStockAndCost(product.id, newStock, product.avgCostScaled)
+
+            // A purchase reversal must restore the exact average cost that existed
+            // immediately before that purchase. Reconstructing it from rounded
+            // per-unit cost introduces small but cumulative accounting errors.
+            val restoredAvgCost = when (mv.movementType) {
+                StockMovementType.PURCHASE_IN -> requireNotNull(mv.previousAvgCostScaled) {
+                    "لا يمكن عكس فاتورة شراء قديمة للصنف (${product.name}) لأن سجلها لا يحتوي على متوسط التكلفة السابق. أعد مطابقة تكلفة المخزون قبل تعديلها أو حذفها"
+                }
+                StockMovementType.SALE_OUT -> product.avgCostScaled
+                else -> product.avgCostScaled
+            }
+
+            dao.updateProductStockAndCost(product.id, newStock, restoredAvgCost)
             val revType = if (mv.movementType == StockMovementType.PURCHASE_IN) {
                 StockMovementType.PURCHASE_REVERSAL
             } else {
@@ -124,6 +151,7 @@ class InventoryEngine(private val dao: InventoryDao) {
                     notes = "عكس حركة فاتورة #${invoice.invoiceNumber}"
                 )
             )
+            dao.markMovementReversed(mv.id)
         }
     }
 

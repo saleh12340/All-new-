@@ -11,7 +11,7 @@ object FixedPoint {
     private val SCALE_BD = BigDecimal(SCALE)
     private val US_SYMBOLS = DecimalFormatSymbols(Locale.US)
 
-    fun fromLong(whole: Long): Long = whole * SCALE
+    fun fromLong(whole: Long): Long = Math.multiplyExact(whole, SCALE)
 
     fun fromString(value: String?): Long {
         val cleaned = value?.trim().orEmpty()
@@ -20,7 +20,7 @@ object FixedPoint {
         val bd = normalized.toBigDecimalOrNull() ?: return 0L
         return bd.multiply(SCALE_BD)
             .setScale(0, RoundingMode.HALF_UP)
-            .toLong()
+            .longValueExact()
     }
 
     /** Line total = (aScaled * bScaled) / SCALE */
@@ -28,7 +28,7 @@ object FixedPoint {
         return BigDecimal(aScaled)
             .multiply(BigDecimal(bScaled))
             .divide(SCALE_BD, 0, RoundingMode.HALF_UP)
-            .toLong()
+            .longValueExact()
     }
 
     /** Quotient = (numeratorScaled * SCALE) / denominatorScaled */
@@ -37,7 +37,7 @@ object FixedPoint {
         return BigDecimal(numeratorScaled)
             .multiply(SCALE_BD)
             .divide(BigDecimal(denominatorScaled), 0, RoundingMode.HALF_UP)
-            .toLong()
+            .longValueExact()
     }
 
     fun formatDisplay(scaled: Long, decimals: Int = 2): String {

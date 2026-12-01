@@ -28,6 +28,28 @@ window.InvoiceEditor = (function () {
     }
   }
 
+  const SUGGESTION_KEY = 'alazzi.free-invoice.suggestions.v1';
+  function readSuggestions(transactionType) {
+    try { const all = JSON.parse(localStorage.getItem(SUGGESTION_KEY) || '{}'); return Array.isArray(all[transactionType]) ? all[transactionType] : []; }
+    catch (_) { return []; }
+  }
+  function rememberSuggestions(rows, transactionType) {
+    const all = (() => { try { return JSON.parse(localStorage.getItem(SUGGESTION_KEY) || '{}'); } catch (_) { return {}; } })();
+    const map = new Map((Array.isArray(all[transactionType]) ? all[transactionType] : []).map(x => [String(x.description || '').trim().toLowerCase(), x]));
+    (rows || []).forEach(r => {
+      const description = String(r.description || '').trim(), qty = numVal(r.qty), total = numVal(r.lineTotal);
+      if (!description || qty <= 0 || total < 0) return;
+      const key = description.toLowerCase(), old = map.get(key) || {};
+      map.set(key, { description, unitPrice: Number((total / qty).toFixed(4)), lastQty: qty, uses: (old.uses || 0) + 1, updatedAt: Date.now() });
+    });
+    all[transactionType] = Array.from(map.values()).sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 100);
+    try { localStorage.setItem(SUGGESTION_KEY, JSON.stringify(all)); } catch (_) {}
+  }
+  function findSuggestion(description, transactionType) {
+    const key = String(description || '').trim().toLowerCase();
+    return readSuggestions(transactionType).find(x => String(x.description || '').trim().toLowerCase() === key) || null;
+  }
+
   function isRowValid(row, invoiceType) {
     const qty = numVal(row.qty);
     const total = numVal(row.lineTotal);
@@ -119,7 +141,7 @@ window.InvoiceEditor = (function () {
               <td><input class="input js-qty" data-idx="${idx}" type="text" inputmode="decimal" placeholder="-" value="${escHtml(r.qty)}" style="min-height:34px;text-align:center;padding:2px;" /></td>
               <td>
                 <div style="display:flex;gap:3px;align-items:center;">
-                  <input class="input js-desc" data-idx="${idx}" type="text" placeholder="اكتب التفاصيل..." value="${escHtml(r.description)}" style="min-height:34px;padding:2px 6px;font-size:12px;flex:1;" />
+                  <input class="input js-desc" data-idx="${idx}" type="text" list="invoiceSmartSuggestions" autocomplete="on" placeholder="اكتب أو اختر بنداً سابقاً..." value="${escHtml(r.description)}" style="min-height:38px;padding:3px 7px;font-size:13px;flex:1;" />
                   ${this.rows.length > 1 ? `<button type="button" class="btn btn-sm btn-outline js-del" data-idx="${idx}" style="min-width:26px;padding:0 4px;">✕</button>` : ''}
                 </div>
               </td>
@@ -129,6 +151,14 @@ window.InvoiceEditor = (function () {
       }).join('');
 
       this.tbody.innerHTML = html;
+      if (this.invoiceType === 'FREE') {
+        const host = this.tbody.closest('.inv-frame');
+        if (host) {
+          let list = host.querySelector('#invoiceSmartSuggestions');
+          if (!list) { list = document.createElement('datalist'); list.id = 'invoiceSmartSuggestions'; host.appendChild(list); }
+          list.innerHTML = readSuggestions(this.transactionType).map(x => '<option value="' + escHtml(x.description) + '"></option>').join('');
+        }
+      }
       this.bindEvents();
       this.onTotalsChanged(this.computeSubtotal(), this.getValidRows());
     }
@@ -240,6 +270,23 @@ window.InvoiceEditor = (function () {
       handleInput('.js-total-inp', 'lineTotal');
       handleInput('.js-qty', 'qty');
       handleInput('.js-desc', 'description');
+      this.tbody.querySelectorAll('.js-desc').forEach(inp => {
+        inp.onchange = () => {
+          const idx = Number(inp.dataset.idx), row = this.rows[idx];
+          const suggestion = findSuggestion(inp.value, this.transactionType);
+          if (!suggestion) return;
+          row.description = suggestion.description;
+          if (!row.qty) row.qty = String(suggestion.lastQty || 1);
+          if (!row.lineTotal && suggestion.unitPrice > 0) {
+            row.lineTotal = String(Number((suggestion.unitPrice * numVal(row.qty)).toFixed(4)));
+            row.calcMode = 'FROM_TOTAL';
+            deriveRowFields(row);
+          }
+          this.render();
+          const next = this.tbody.querySelector('tr[data-idx="' + idx + '"] .js-qty');
+          if (next) next.focus();
+        };
+      });
       handleInput('.js-factor', 'conversionFactor');
 
       this.tbody.querySelectorAll('.js-del').forEach(btn => {
@@ -253,5 +300,5 @@ window.InvoiceEditor = (function () {
     }
   }
 
-  return { RowManager };
+  return { RowManager, rememberSuggestions };
 })();

@@ -40,6 +40,11 @@ class MainActivity : ComponentActivity() {
     private var pendingBtCallback: ((Boolean) -> Unit)? = null
     private var pendingBackupPassword: String? = null
 
+    private inner class AppExitBridge {
+        @JavascriptInterface
+        fun exit() { runOnUiThread { finish() } }
+    }
+
     private val bluetoothPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
             val granted = results.values.all { it }
@@ -114,11 +119,12 @@ class MainActivity : ComponentActivity() {
                 ) {
                     var canNavigateBack by remember { mutableStateOf(false) }
 
-                    BackHandler(enabled = canNavigateBack) {
+                    BackHandler(enabled = true) {
                         val wv = webViewRef
-                        if (wv != null && wv.canGoBack()) {
-                            wv.goBack()
-                        }
+                        if (wv == null) finish()
+                        else wv.evaluateJavascript(
+                            "(function(){return window.handleAppBack ? window.handleAppBack() : false;})()"
+                        ) { handled -> if (handled != "true") finish() }
                     }
 
                     Box(
@@ -196,6 +202,7 @@ class MainActivity : ComponentActivity() {
                                     )
 
                                     addJavascriptInterface(bridge, "AndroidBridge")
+                                    addJavascriptInterface(AppExitBridge(), "AndroidAppExit")
                                     webViewRef = this
                                     loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
                                 }

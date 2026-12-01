@@ -79,10 +79,11 @@ window.ViewsCore = (function () {
     });
   }
 
-  let currentInvTab = { invType: 'ITEM_BASED', txType: 'SALE' };
+  let currentInvTab = { invType: 'FREE', txType: 'SALE' };
 
   async function renderInvoicesHub(root, preset) {
-    if (preset) currentInvTab = preset;
+    if (preset) currentInvTab = { invType: 'FREE', txType: preset.txType || 'SALE' };
+    currentInvTab.invType = 'FREE';
     const now = Date.now();
     const res = await NativeAPI.call('listInvoices', {
       invoiceType: currentInvTab.invType,
@@ -107,15 +108,13 @@ window.ViewsCore = (function () {
 
     root.innerHTML = `
       <div class="tabs">
-        <button class="tab-btn ${isItem && isSale ? 'active item-tab' : ''}" data-it="ITEM_BASED" data-tx="SALE">مبيعات أصناف</button>
-        <button class="tab-btn ${isItem && !isSale ? 'active item-tab' : ''}" data-it="ITEM_BASED" data-tx="PURCHASE">مشتريات أصناف</button>
-        <button class="tab-btn ${!isItem && isSale ? 'active free-tab' : ''}" data-it="FREE" data-tx="SALE">مبيعات حرة</button>
-        <button class="tab-btn ${!isItem && !isSale ? 'active free-tab' : ''}" data-it="FREE" data-tx="PURCHASE">مشتريات حرة</button>
+        <button class="tab-btn ${isSale ? 'active free-tab' : ''}" data-it="FREE" data-tx="SALE">مبيعات حرة</button>
+        <button class="tab-btn ${!isSale ? 'active free-tab' : ''}" data-it="FREE" data-tx="PURCHASE">مشتريات حرة</button>
       </div>
 
       <div class="panel" style="display:flex;justify-content:space-between;align-items:center;">
         <div>
-          <strong>${isItem ? 'فواتير مرتبطة بالمخزون' : 'فواتير حرة (مالية فقط بدون مخزون)'}</strong>
+          <strong>${isSale ? 'سجل فواتير المبيعات الحرة' : 'سجل فواتير المشتريات الحرة'}</strong>
         </div>
         <button class="btn ${isItem ? 'btn-item' : 'btn-free'}" id="btnNewInvoice">+ فاتورة جديدة</button>
       </div>
@@ -145,33 +144,36 @@ window.ViewsCore = (function () {
   }
 
   async function openInvoiceEditor(root, invoiceType, transactionType, editData) {
-    const isItem = invoiceType === 'ITEM_BASED';
+    invoiceType = 'FREE';
+    const isItem = false;
     const isSale = transactionType === 'SALE';
     const [partyRes, catRes, dashRes] = await Promise.all([
       NativeAPI.call('listParties', { partyType: isSale ? 'CUSTOMER' : 'SUPPLIER', query: '' }),
-      isItem ? NativeAPI.call('listProducts', { query: '' }) : Promise.resolve({ products: [], units: [] }),
+      Promise.resolve({ products: [], units: [], categories: [] }),
       NativeAPI.call('getDashboard')
     ]);
 
     const bizName = dashRes.summary.businessName || 'بقالة العزي';
     const bizPhone = dashRes.summary.businessPhone || '776425052';
     const inv = editData?.invoice;
-    let reqId = 'inv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
-    const todayStr = new Date(inv?.invoiceDate || Date.now()).toLocaleDateString('en-CA');
+    const draftKey = 'alazzi.free-invoice.draft.v2.' + transactionType + '.' + (inv?.id || 'new');
+    let restoredDraft = null;
+    if (!editData) {
+      try { restoredDraft = JSON.parse(localStorage.getItem(draftKey) || 'null'); } catch (_) { restoredDraft = null; }
+    }
+    let reqId = restoredDraft?.requestId || ('inv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8));
+    const todayStr = new Date(inv?.invoiceDate || restoredDraft?.invoiceDate || Date.now()).toLocaleDateString('en-CA');
     const partyOptions = [`<option value="">-- ${isSale ? 'عميل نقدي' : 'مورد نقدي'} --</option>`]
       .concat((partyRes.items || []).map(p =>
-        `<option value="${p.id}" ${(isSale ? inv?.customerId : inv?.supplierId) === p.id ? 'selected' : ''}>${escHtml(p.name)} (${fmtNum(p.balance)})</option>`
+        `<option value="${p.id}" ${(isSale ? (inv?.customerId ?? restoredDraft?.partyId) : (inv?.supplierId ?? restoredDraft?.partyId)) === p.id ? 'selected' : ''}>${escHtml(p.name)} (${fmtNum(p.balance)})</option>`
       )).join('');
 
-    const catTag = isItem
-      ? '<span class="badge badge-item">أصناف (مخزون)</span>'
-      : '<span class="badge badge-free">حرة (مالية فقط)</span>';
+    const catTag = '<span class="badge badge-free">فاتورة حرة</span>';
 
     root.innerHTML = `
       <div class="panel" style="padding:6px 8px;display:flex;justify-content:space-between;align-items:center;border-right:4px solid ${isItem ? 'var(--item-accent)' : 'var(--free-accent)'};">
-        <div>${catTag} <strong>${isSale ? 'مبيعات' : 'مشتريات'}</strong></div>
+        <div>${catTag} <strong>${isSale ? 'مبيعات' : 'مشتريات'}</strong> <span class="badge badge-cash">حفظ تلقائي مفعل</span></div>
         <div style="display:flex;gap:4px;">
-          ${isItem && !isSale ? '<button type="button" class="btn btn-sm btn-outline" id="btnQuickProd">+ صنف</button>' : ''}
           <button class="btn btn-sm btn-outline" id="btnBackInv">رجوع</button>
         </div>
       </div>
@@ -191,9 +193,9 @@ window.ViewsCore = (function () {
           <div class="inv-title-pill">${isSale ? 'فاتورة بيع' : 'فاتورة شراء'}</div>
           <div class="inv-pay-checks">
             <select class="input" id="invPayType" style="min-height:32px;padding:2px 6px;font-size:12px;">
-              <option value="CASH" ${inv?.paymentType === 'CASH' ? 'selected' : ''}>نقداً</option>
-              <option value="CREDIT" ${inv?.paymentType === 'CREDIT' ? 'selected' : ''}>آجل</option>
-              <option value="PARTIAL" ${inv?.paymentType === 'PARTIAL' ? 'selected' : ''}>جزئي</option>
+              <option value="CASH" ${(inv?.paymentType || restoredDraft?.paymentType || 'CASH') === 'CASH' ? 'selected' : ''}>نقداً</option>
+              <option value="CREDIT" ${(inv?.paymentType || restoredDraft?.paymentType) === 'CREDIT' ? 'selected' : ''}>آجل</option>
+              <option value="PARTIAL" ${(inv?.paymentType || restoredDraft?.paymentType) === 'PARTIAL' ? 'selected' : ''}>جزئي</option>
             </select>
           </div>
         </div>
@@ -212,7 +214,7 @@ window.ViewsCore = (function () {
               <tr>
                 <th class="col-total">القيمة الإجمالية</th>
                 <th class="col-qty">العدد</th>
-                <th class="col-desc">${isItem ? 'الصنف / التفاصيل' : 'التفاصيـــــل'}</th>
+                <th class="col-desc">التفاصيـــــل</th>
                 <th class="col-price">سعر الوحدة</th>
               </tr>
             </thead>
@@ -222,11 +224,11 @@ window.ViewsCore = (function () {
           <div class="inv-totals-split">
             <div class="inv-total-box"><span>الإجمالي الكلي:</span><span class="red-val" id="lblTotal">0</span></div>
             <div class="inv-total-box"><span>عدد الأصناف:</span><span id="lblCount">0</span></div>
-            <div class="inv-total-box"><span>الخصم:</span><input class="input" id="invDiscount" type="text" inputmode="decimal" value="${inv ? inv.discount : 0}" style="min-height:28px;width:72px;text-align:center;padding:2px;" /></div>
-            <div class="inv-total-box"><span>المدفوع:</span><input class="input" id="invPaid" type="text" inputmode="decimal" value="${inv ? inv.paid : 0}" style="min-height:28px;width:72px;text-align:center;padding:2px;" /></div>
+            <div class="inv-total-box"><span>الخصم:</span><input class="input" id="invDiscount" type="text" inputmode="decimal" value="${inv ? inv.discount : (restoredDraft?.discount ?? 0)}" style="min-height:28px;width:72px;text-align:center;padding:2px;" /></div>
+            <div class="inv-total-box"><span>المدفوع:</span><input class="input" id="invPaid" type="text" inputmode="decimal" value="${inv ? inv.paid : (restoredDraft?.paid ?? 0)}" style="min-height:28px;width:72px;text-align:center;padding:2px;" /></div>
             <div class="inv-total-box" style="grid-column:1 / -1;border-bottom:none;">
               <span>المتبقي: <strong id="lblRem">0</strong></span>
-              <input class="input" id="invNotes" type="text" placeholder="ملاحظات..." value="${escHtml(inv?.notes || '')}" style="min-height:28px;width:62%;padding:2px 6px;font-size:12px;" />
+              <input class="input" id="invNotes" type="text" placeholder="ملاحظات..." value="${escHtml(inv?.notes || restoredDraft?.notes || '')}" style="min-height:28px;width:62%;padding:2px 6px;font-size:12px;" />
             </div>
           </div>
         </div>
@@ -245,22 +247,57 @@ window.ViewsCore = (function () {
         <button type="button" class="inv-act-btn inv-act-new" id="btnNewReset">📄 جديد</button>
       </div>`;
 
-    document.getElementById('btnBackInv').onclick = () => renderInvoicesHub(root, { invType: invoiceType, txType: transactionType });
+    document.getElementById('btnBackInv').onclick = () => {
+      scheduleDraftSave();
+      flushDraftSave();
+      window.__invoiceEditorBack = null;
+      renderInvoicesHub(root, { invType: 'FREE', txType: transactionType });
+    };
     document.getElementById('btnHistInv').onclick = () => renderInvoicesHub(root, { invType: invoiceType, txType: transactionType });
 
-    const initialRows = (editData?.items || []).map(it => ({
-      productId: it.productId,
-      unitId: it.unitId,
-      conversionFactor: String(it.conversionFactor || 1),
-      description: it.description,
-      qty: String(it.qty),
-      lineTotal: String(it.lineTotal),
-      unitPrice: String(it.unitPrice)
-    }));
+    const initialRows = editData
+      ? (editData.items || []).map(it => ({
+          productId: null, unitId: null, conversionFactor: '1',
+          description: it.description, qty: String(it.qty),
+          lineTotal: String(it.lineTotal), unitPrice: String(it.unitPrice)
+        }))
+      : (restoredDraft?.items || []);
 
     const discEl = document.getElementById('invDiscount');
     const paidEl = document.getElementById('invPaid');
     const payTypeEl = document.getElementById('invPayType');
+
+    let rowMgr = null;
+    let draftTimer = null;
+    let pendingDraftJson = null;
+    function flushDraftSave() {
+      clearTimeout(draftTimer);
+      if (!pendingDraftJson) return;
+      try { localStorage.setItem(draftKey, pendingDraftJson); }
+      catch (_) { showToast('تعذر حفظ المسودة تلقائياً؛ مساحة التخزين ممتلئة'); }
+      pendingDraftJson = null;
+    }
+    function scheduleDraftSave() {
+      if (!rowMgr || !document.getElementById('invParty')) return;
+      const draft = {
+        version: 2, requestId: reqId, transactionType, invoiceType: 'FREE',
+        invoiceDate: Date.now(), partyId: Number(document.getElementById('invParty').value) || null,
+        paymentType: payTypeEl.value, discount: toEnglishDigits(discEl.value || '0'),
+        paid: toEnglishDigits(paidEl.value || '0'), notes: document.getElementById('invNotes').value,
+        items: rowMgr.rows.map(r => ({ description: r.description, qty: r.qty, lineTotal: r.lineTotal, unitPrice: r.unitPrice })),
+        updatedAt: Date.now()
+      };
+      pendingDraftJson = JSON.stringify(draft);
+      clearTimeout(draftTimer);
+      draftTimer = setTimeout(flushDraftSave, 350);
+    }
+    if (window.__invoiceDraftFlushHandler) {
+      window.removeEventListener('pagehide', window.__invoiceDraftFlushHandler);
+      document.removeEventListener('visibilitychange', window.__invoiceDraftFlushHandler);
+    }
+    window.__invoiceDraftFlushHandler = () => flushDraftSave();
+    window.addEventListener('pagehide', window.__invoiceDraftFlushHandler);
+    document.addEventListener('visibilitychange', window.__invoiceDraftFlushHandler);
 
     function refreshTotals(sub, validCount) {
       const disc = Number(toEnglishDigits(discEl.value)) || 0;
@@ -273,26 +310,39 @@ window.ViewsCore = (function () {
       document.getElementById('lblRem').textContent = fmtNum(net - paid);
     }
 
-    const rowMgr = new InvoiceEditor.RowManager({
-      invoiceType,
-      transactionType,
-      products: catRes.products || [],
-      units: catRes.units || [],
-      tbody: document.getElementById('invRowsBody'),
-      initialRows,
-      onTotalsChanged: (sub, validRows) => refreshTotals(sub, validRows.length)
+    rowMgr = new InvoiceEditor.RowManager({
+      invoiceType: 'FREE', transactionType, products: [], units: [],
+      tbody: document.getElementById('invRowsBody'), initialRows,
+      onTotalsChanged: (sub, validRows) => {
+        refreshTotals(sub, validRows.length);
+        scheduleDraftSave();
+      }
     });
+    scheduleDraftSave();
+    window.__invoiceEditorBack = () => {
+      scheduleDraftSave();
+      flushDraftSave();
+      renderInvoicesHub(root, { invType: 'FREE', txType: transactionType });
+      window.__invoiceEditorBack = null;
+      return true;
+    };
 
-    discEl.oninput = () => { discEl.value = toEnglishDigits(discEl.value); refreshTotals(rowMgr.computeSubtotal()); };
-    paidEl.oninput = () => { paidEl.value = toEnglishDigits(paidEl.value); refreshTotals(rowMgr.computeSubtotal()); };
-    payTypeEl.onchange = () => refreshTotals(rowMgr.computeSubtotal());
+    discEl.oninput = () => { discEl.value = toEnglishDigits(discEl.value); refreshTotals(rowMgr.computeSubtotal()); scheduleDraftSave(); };
+    paidEl.oninput = () => { paidEl.value = toEnglishDigits(paidEl.value); refreshTotals(rowMgr.computeSubtotal()); scheduleDraftSave(); };
+    payTypeEl.onchange = () => { refreshTotals(rowMgr.computeSubtotal()); scheduleDraftSave(); };
+    document.getElementById('invParty').onchange = scheduleDraftSave;
+    document.getElementById('invNotes').oninput = scheduleDraftSave;
 
     document.getElementById('btnNewReset').onclick = () => {
       reqId = 'inv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
       discEl.value = '0';
       paidEl.value = '0';
       document.getElementById('invNotes').value = '';
+      document.getElementById('invParty').value = '';
+      payTypeEl.value = 'CASH';
       rowMgr.reset();
+      localStorage.removeItem(draftKey);
+      scheduleDraftSave();
     };
 
     const quickProdBtn = document.getElementById('btnQuickProd');
@@ -313,6 +363,7 @@ window.ViewsCore = (function () {
       saveBtn.disabled = true;
       try {
         const partyId = Number(document.getElementById('invParty').value) || null;
+        InvoiceEditor.rememberSuggestions(validRows, transactionType);
         const res = await NativeAPI.call('saveInvoice', {
           editInvoiceId: inv?.id || null,
           clientRequestId: reqId,
@@ -326,8 +377,12 @@ window.ViewsCore = (function () {
           notes: document.getElementById('invNotes').value,
           items: validRows
         });
+        clearTimeout(draftTimer);
+        pendingDraftJson = null;
+        localStorage.removeItem(draftKey);
+        window.__invoiceEditorBack = null;
         showToast('تم حفظ الفاتورة بنجاح');
-        await renderInvoicesHub(root, { invType: invoiceType, txType: transactionType });
+        await renderInvoicesHub(root, { invType: 'FREE', txType: transactionType });
         if (openPreviewAfter && res.invoiceId) {
           openInvoicePaperModal(res.invoiceId);
         }
@@ -353,7 +408,7 @@ window.ViewsCore = (function () {
     const isCash = inv.paymentType === 'CASH';
     const isCredit = inv.paymentType === 'CREDIT';
     const isPartial = inv.paymentType === 'PARTIAL';
-    const catAr = inv.invoiceType === 'FREE' ? 'حرة' : 'أصناف';
+    const catAr = 'حرة';
     const dateStr = new Date(inv.invoiceDate).toLocaleDateString('en-CA');
     const paddedNum = String(inv.invoiceNumber).padStart(4, '0');
 
