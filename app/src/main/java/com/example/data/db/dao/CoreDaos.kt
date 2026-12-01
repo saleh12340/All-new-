@@ -203,8 +203,21 @@ interface InventoryDao {
     @Query("SELECT COUNT(*) FROM stock_movements")
     suspend fun countAllMovements(): Int
 
-    @Query("SELECT * FROM stock_movements WHERE sourceInvoiceId = :invoiceId")
+    @Query("SELECT * FROM stock_movements WHERE sourceInvoiceId = :invoiceId ORDER BY createdAt DESC, id DESC")
     suspend fun getMovementsForInvoice(invoiceId: Long): List<StockMovementEntity>
+
+    @Query("UPDATE stock_movements SET isReversed = 1 WHERE id = :movementId")
+    suspend fun markMovementReversed(movementId: Long)
+
+    @Query("""
+        SELECT COUNT(*) FROM stock_movements
+        WHERE productId = :productId
+          AND (sourceInvoiceId IS NULL OR sourceInvoiceId != :invoiceId)
+          AND createdAt >= :movementCreatedAt
+          AND isReversed = 0
+          AND movementType NOT IN ('PURCHASE_REVERSAL', 'SALE_REVERSAL')
+    """)
+    suspend fun countLaterMovements(productId: Long, invoiceId: Long, movementCreatedAt: Long): Int
 
     @Query("""
         SELECT sm.id, sm.productId, p.name AS productName, sm.movementType,
